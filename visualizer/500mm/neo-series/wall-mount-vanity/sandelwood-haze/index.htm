@@ -1,0 +1,500 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Wall Mount Vanity - SandelWood-Haze</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+    }
+
+    #loadHud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 9999;
+      font: 12px/1.4 system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fff;
+      padding: 10px 12px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+      min-width: 220px;
+    }
+
+    #bar {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.25);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+
+    #bar>span {
+      display: block;
+      height: 100%;
+      width: 0%;
+      background: #4caf50;
+    }
+
+    #meta {
+      opacity: 0.85;
+      margin-top: 6px;
+    }
+
+    #meta small {
+      opacity: 0.9;
+    }
+  </style>
+  <script src="../../../../../npm/three%400.128.0/build/three.min.js"></script>
+  <script src="../../../../../npm/three%400.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="../../../../../npm/three%400.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="../../../../../npm/three%400.128.0/examples/js/loaders/DRACOLoader.js"></script>
+  <script src="../../../../../npm/meshoptimizer%400.20.0/meshopt_decoder.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/KTX2Loader.js"></script>
+  <script src="../../../../../npm/three%400.128.0/examples/js/libs/basis/basis_transcoder.js"></script>
+</head>
+
+<body>
+  <div id="loadHud">
+    <div><strong>Loading GLB…</strong></div>
+    <div id="bar"><span></span></div>
+    <div id="meta">
+      <div id="pct">0%</div>
+      <div id="sz"><small>—</small></div>
+      <div id="time"><small>—</small></div>
+    </div>
+  </div>
+
+  <script>
+    let model;
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#8d7974");
+
+    const camera = new THREE.PerspectiveCamera(
+      60,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      10000
+    );
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: "high-performance"
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    document.body.appendChild(renderer.domElement);
+
+    THREE.Cache.enabled = true;
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.01));
+    [[1, 1, 1], [-1, 1, -1], [1, -1, -1], [-1, -1, 1]].forEach(([x, y, z]) => {
+      const light = new THREE.DirectionalLight(0xffffff, 1);
+      light.position.set(x, y, z);
+      scene.add(light);
+    });
+
+    const frontLight = new THREE.DirectionalLight(0xffffff, 0);
+    frontLight.position.set(0, 1, 2);
+    scene.add(frontLight);
+
+    const fillLight = new THREE.DirectionalLight(0xffffff, 0);
+    fillLight.position.set(-1, 1, 1);
+    scene.add(fillLight);
+
+    const backLight = new THREE.DirectionalLight(0xffffff, 0);
+    backLight.position.set(0, 2, -1);
+    scene.add(backLight);
+
+    const textureURL = "./Cane-02.jpg";
+    const baseTex = new THREE.TextureLoader().load(textureURL);
+    baseTex.flipY = false;
+    baseTex.encoding = THREE.sRGBEncoding;
+
+    const dracoLoader = new THREE.DRACOLoader();
+    dracoLoader.setDecoderPath(
+      "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/"
+    );
+    const gltfLoader = new THREE.GLTFLoader();
+    gltfLoader.setDRACOLoader(dracoLoader);
+    if (typeof MeshoptDecoder !== "undefined")
+      gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+    try {
+      const ktx2Loader = new THREE.KTX2Loader().setTranscoderPath(
+        "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/basis/"
+      );
+      ktx2Loader.detectSupport(renderer);
+      gltfLoader.setKTX2Loader(ktx2Loader);
+    } catch (e) { }
+    gltfLoader.setCrossOrigin("anonymous");
+
+    const hud = document.getElementById("loadHud");
+    const bar = document.querySelector("#bar > span");
+    const pct = document.getElementById("pct");
+    const sz = document.getElementById("sz");
+    const time = document.getElementById("time");
+    const url = "./BLACK_01.glb";
+
+    let tStart = performance.now();
+    let lastPct = 0;
+    let totalBytes = 0;
+
+    function ensureBoxUVs(geom, repeat = 1, force = false) {
+      if (!geom) return;
+
+      if (geom.attributes.uv && !force) return;
+      if (geom.attributes.uv && force) {
+        geom.deleteAttribute("uv");
+      }
+
+      if (!geom.attributes.normal) geom.computeVertexNormals();
+      geom.computeBoundingBox();
+
+      const pos = geom.attributes.position;
+      const norm = geom.attributes.normal;
+      const bb = geom.boundingBox;
+      const size = new THREE.Vector3().subVectors(bb.max, bb.min);
+      const uvs = new Float32Array(pos.count * 2);
+
+      const p = new THREE.Vector3();
+      const n = new THREE.Vector3();
+
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i);
+        n.fromBufferAttribute(norm, i);
+
+        const ax = Math.abs(n.x);
+        const ay = Math.abs(n.y);
+        const az = Math.abs(n.z);
+
+        let u, v;
+        if (ax >= ay && ax >= az) {
+          u = (p.z - bb.min.z) / (size.z || 1);
+          v = (p.y - bb.min.y) / (size.y || 1);
+        } else if (ay >= ax && ay >= az) {
+          u = (p.x - bb.min.x) / (size.x || 1);
+          v = (p.z - bb.min.z) / (size.z || 1);
+        } else {
+          u = (p.x - bb.min.x) / (size.x || 1);
+          v = (p.y - bb.min.y) / (size.y || 1);
+        }
+
+        uvs[2 * i] = u * repeat;
+        uvs[2 * i + 1] = v * repeat;
+      }
+
+      geom.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+      geom.attributes.uv.needsUpdate = true;
+    }
+
+    function ensureFrontUVsWorld(mesh, frontBox, repeatX = 1, repeatY = 1, force = false) {
+      const geom = mesh.geometry;
+      if (!geom || !frontBox) return;
+
+      if (geom.attributes.uv && !force) return;
+      if (geom.attributes.uv && force) {
+        geom.deleteAttribute("uv");
+      }
+
+      const pos = geom.attributes.position;
+      const uvs = new Float32Array(pos.count * 2);
+      const worldPos = new THREE.Vector3();
+      const size = new THREE.Vector3().subVectors(frontBox.max, frontBox.min);
+
+      mesh.updateWorldMatrix(true, false);
+
+      for (let i = 0; i < pos.count; i++) {
+        worldPos.fromBufferAttribute(pos, i);
+        worldPos.applyMatrix4(mesh.matrixWorld);
+
+        const u = (worldPos.x - frontBox.min.x) / (size.x || 1);
+        const v = (worldPos.y - frontBox.min.y) / (size.y || 1);
+
+        uvs[2 * i] = u * repeatX;
+        uvs[2 * i + 1] = v * repeatY;
+      }
+
+      geom.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+      geom.attributes.uv.needsUpdate = true;
+    }
+
+    function ensureFrontUVs(geom, repeatX = 1, repeatY = 1, force = false) {
+      if (!geom) return;
+
+      if (geom.attributes.uv && !force) return;
+      if (geom.attributes.uv && force) {
+        geom.deleteAttribute("uv");
+      }
+
+      geom.computeBoundingBox();
+      const bb = geom.boundingBox;
+      const size = new THREE.Vector3().subVectors(bb.max, bb.min);
+
+      const pos = geom.attributes.position;
+      const uvs = new Float32Array(pos.count * 2);
+      const p = new THREE.Vector3();
+
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i);
+
+        const u = (p.x - bb.min.x) / (size.x || 1);
+        const v = (p.y - bb.min.y) / (size.y || 1);
+
+        uvs[2 * i] = u * repeatX;
+        uvs[2 * i + 1] = v * repeatY;
+      }
+
+      geom.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+      geom.attributes.uv.needsUpdate = true;
+    }
+
+    function applyMap(material, { repeat = 1, clamp = false, rotate90 = false } = {}) {
+      const apply = m => {
+        if (!m) return;
+        const map = baseTex.clone();
+        map.needsUpdate = true;
+        map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        map.wrapS = clamp
+          ? THREE.ClampToEdgeWrapping
+          : THREE.RepeatWrapping;
+        map.wrapT = clamp
+          ? THREE.ClampToEdgeWrapping
+          : THREE.RepeatWrapping;
+        map.repeat.set(repeat, repeat);
+
+        if (rotate90) {
+          map.center.set(0.5, 0.5);
+          map.rotation = -Math.PI * 0.5;
+        }
+
+        m.map = map;
+        m.color = new THREE.Color(0xffffff);
+        m.metalness = 0.1;
+        m.roughness = 0.6;
+        m.needsUpdate = true;
+      };
+      if (Array.isArray(material)) material.forEach(apply);
+      else apply(material);
+    }
+
+    function isUnder(node, name) {
+      for (let o = node; o; o = o.parent) if (o.name === name) return true;
+      return false;
+    }
+
+    gltfLoader.load(
+      url,
+      gltf => {
+        const tEnd = performance.now();
+        const ms = Math.round(tEnd - tStart);
+        const seconds = (ms / 1000).toFixed(2);
+
+        model = gltf.scene;
+        scene.add(model);
+        model.updateWorldMatrix(true, false);
+
+        const fullBox = new THREE.Box3().setFromObject(model);
+        const center = fullBox.getCenter(new THREE.Vector3());
+        model.position.sub(center);
+        model.updateWorldMatrix(true, false);
+
+        const size = new THREE.Box3().setFromObject(model).getSize(
+          new THREE.Vector3()
+        );
+        const maxDim = Math.max(size.x, size.y, size.z);
+        camera.position.set(2, maxDim * 0.01, -maxDim * 1.2);
+        controls.target.set(0, 0, 0);
+        controls.update();
+
+        const frontMeshes = [];
+        model.traverse(child => {
+          if (!child.isMesh) return;
+          if (child.name === "500_mm" || child.name === "Object7075") {
+            frontMeshes.push(child);
+          }
+        });
+
+        const frontBox = new THREE.Box3();
+        const tempVec = new THREE.Vector3();
+        frontMeshes.forEach(mesh => {
+          mesh.updateWorldMatrix(true, false);
+          const pos = mesh.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            tempVec.fromBufferAttribute(pos, i).applyMatrix4(
+              mesh.matrixWorld
+            );
+            frontBox.expandByPoint(tempVec);
+          }
+        });
+
+        model.traverse(child => {
+          if (!child.isMesh) return;
+
+          if (
+            !(child.geometry instanceof THREE.BufferGeometry) &&
+            child.geometry
+          ) {
+            child.geometry = new THREE.BufferGeometry().fromGeometry(
+              child.geometry
+            );
+          }
+
+          // helper: unlit material for everything
+          const basic = (color) =>
+            new THREE.MeshBasicMaterial({
+              color
+            });
+
+          // default: all meshes use Matte (no lighting)
+          if (child.name !== "Object001") {
+            child.material = basic(0xcccccc);
+          }
+          if (child.name === "Object001") {
+            child.material = basic("#C4C4C4");
+          }
+          if (child.name === "Circle001") {
+            child.material = basic("#161616");
+          }
+          if (child.name === "Circle005") {
+            child.material = basic("#161616");
+          }
+          if (child.name === "mirror") {
+            child.material = basic("#000000");
+          }
+          if (child.name === "Object005") {
+            child.material = basic("#161616");
+          }
+          if (child.name === "Object7074") {
+            child.material = basic("#161616");
+          }
+          if (child.name === "Box001") {
+            child.material = basic("#000000");
+          }
+          if (child.name === "500_mm") {
+            child.material = basic("#000000");
+          }
+          if (child.name === "Line001") {
+            child.material = basic("#000000");
+          }
+          if (child.name === "Object7076") {
+            child.material = basic("#000000");
+          }
+          if (child.name === "Sphere001") {
+            child.material = basic("#eef0f1");
+          }
+
+          // pCube1 only: glossy, lit material
+          if (child.name === "pCube1") {
+            child.material = new THREE.MeshStandardMaterial({
+              color: "#eef0f1",
+              metalness: 0.6,  // glossy
+              roughness: 0.2   // sharp highlights
+            });
+          }
+
+          if (!child.geometry.attributes.uv) {
+            ensureBoxUVs(child.geometry, 1);
+          }
+
+          if (child.name === "Object7075") {
+            ensureFrontUVsWorld(child, frontBox, 1, 1, true);
+            applyMap(child.material, { repeat: 1, clamp: false, rotate90: true });
+          }
+          if (child.name === "500_mm") {
+            ensureBoxUVs(child.geometry, 1, true);
+            applyMap(child.material, { repeat: 1, clamp: false, rotate90: true });
+          }
+
+          if (child.name === "mirror" || child.name === "Box001") {
+            applyMap(child.material, { repeat: 1, clamp: false });
+          }
+
+          if (child.name === "Line001" || isUnder(child, "Line001")) {
+            ensureBoxUVs(child.geometry, 1, true);
+            applyMap(child.material, {
+              repeat: 0.5,
+              clamp: true,
+              rotate90: true
+            });
+          }
+        });
+
+        renderer.compile(scene, camera);
+
+        bar.style.width = "100%";
+        pct.textContent = "100%";
+        if (totalBytes)
+          sz.innerHTML =
+            "<small>" +
+            (totalBytes / (1024 * 1024)).toFixed(2) +
+            " MB</small>";
+        time.innerHTML =
+          "<small>Loaded in <strong>" +
+          seconds +
+          "s</strong> (" +
+          ms +
+          " ms)</small>";
+        setTimeout(() => {
+          hud.style.opacity = "0.0";
+          hud.style.pointerEvents = "none";
+        }, 1200);
+      },
+      xhr => {
+        if (xhr.lengthComputable) {
+          const p = Math.round((xhr.loaded / xhr.total) * 100);
+          totalBytes = xhr.total;
+          if (p !== lastPct) {
+            lastPct = p;
+            bar.style.width = p + "%";
+            pct.textContent = p + "%";
+            sz.innerHTML =
+              "<small>" +
+              (xhr.loaded / (1024 * 1024)).toFixed(2) +
+              " / " +
+              (xhr.total / (1024 * 1024)).toFixed(2) +
+              " MB</small>";
+            const elapsed = (performance.now() - tStart) / 1000;
+            time.innerHTML =
+              "<small>Elapsed: " + elapsed.toFixed(2) + "s</small>";
+          }
+        } else {
+          const elapsed = (performance.now() - tStart) / 1000;
+          time.innerHTML =
+            "<small>Downloading… " + elapsed.toFixed(2) + "s</small>";
+        }
+      },
+      error => {
+        console.error("Error loading GLB:", error);
+        time.innerHTML =
+          '<small style="color:#ffbebe">Error: check console</small>';
+      }
+    );
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+
+</html>

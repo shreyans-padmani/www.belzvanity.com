@@ -1,0 +1,28 @@
+Uri: https://cdn.jsdelivr.net/npm/meshoptimizer@0.20.0/meshopt_decoder.js
+File Name: C:\Downloaded Web Sites\www.belzvanity.com\npm\meshoptimizer@0.20.0\meshopt_decoder.js
+Content Type: application/javascript
+
+Uri: https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js
+File Name: C:\Downloaded Web Sites\www.belzvanity.com\npm\three@0.128.0\build\three.min.js
+Content Type: application/javascript
+
+Uri: https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js
+File Name: C:\Downloaded Web Sites\www.belzvanity.com\npm\three@0.128.0\examples\js\controls\OrbitControls.js
+Content Type: application/javascript
+
+Uri: https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/basis/basis_transcoder.js
+File Name: C:\Downloaded Web Sites\www.belzvanity.com\npm\three@0.128.0\examples\js\libs\basis\basis_transcoder.js
+Content Type: application/javascript
+
+Uri: https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js
+File Name: C:\Downloaded Web Sites\www.belzvanity.com\npm\three@0.128.0\examples\js\loaders\DRACOLoader.js
+Content Type: application/javascript
+
+Uri: https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js
+File Name: C:\Downloaded Web Sites\www.belzvanity.com\npm\three@0.128.0\examples\js\loaders\GLTFLoader.js
+Content Type: application/javascript
+
+Uri: https://www.belzvanity.com/visualizer/500mm/neo-series/wall-mount-vanity/sandelwood-haze/
+File Name: C:\Downloaded Web Sites\www.belzvanity.com\visualizer\500mm\neo-series\wall-mount-vanity\sandelwood-haze\index.htm
+Content Type: text/html
+
